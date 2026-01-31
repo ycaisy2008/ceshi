@@ -6,6 +6,8 @@ Docs: https://docs.openclaw.ai
 
 ### Changes
 
+- Mezon: add Mezon chat integration as extension plugin.
+
 ### Fixes
 
 ## 2026.1.30
