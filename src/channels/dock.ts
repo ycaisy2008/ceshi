@@ -1,5 +1,6 @@
 import type { OpenClawConfig } from "../config/config.js";
 import { resolveDiscordAccount } from "../discord/accounts.js";
+import { resolveFeishuAccount } from "../feishu/accounts.js";
 import { resolveIMessageAccount } from "../imessage/accounts.js";
 import { resolveSignalAccount } from "../signal/accounts.js";
 import { resolveSlackAccount, resolveSlackReplyToMode } from "../slack/accounts.js";
@@ -125,6 +126,55 @@ const DOCKS: Record<ChatChannelId, ChannelDock> = {
       },
     },
   },
+  feishu: {
+    id: "feishu",
+    capabilities: {
+      chatTypes: ["direct", "group"],
+      reactions: false,
+      media: true,
+    },
+    outbound: { textChunkLimit: 4000 },
+    config: {
+      resolveAllowFrom: ({ cfg, accountId }) => {
+        try {
+          // First check if Feishu has any accounts configured at all
+          const feishuConfig = cfg.channels?.feishu;
+          if (!feishuConfig || !feishuConfig.accounts || Object.keys(feishuConfig.accounts).length === 0) {
+            return [];
+          }
+          return (
+            resolveFeishuAccount({ cfg, accountId: accountId ?? undefined }).config.allowFrom ?? []
+          ).map((entry) => String(entry));
+        } catch {
+          return [];
+        }
+      },
+      formatAllowFrom: ({ allowFrom }) =>
+        allowFrom.map((entry) => String(entry).trim()).filter(Boolean),
+    },
+    groups: {
+      // Default to requiring mentions in groups for now
+      resolveRequireMention: ({ cfg, accountId }) => {
+        try {
+          // First check if Feishu has any accounts configured at all
+          const feishuConfig = cfg.channels?.feishu;
+          if (!feishuConfig || !feishuConfig.accounts || Object.keys(feishuConfig.accounts).length === 0) {
+            return true;
+          }
+          return (
+            resolveFeishuAccount({ cfg, accountId: accountId ?? undefined }).config
+              .requireMention ?? true
+          );
+        } catch {
+          return true;
+        }
+      },
+      resolveToolPolicy: () => undefined,
+    },
+    mentions: {
+      stripPatterns: () => ["@_user_\\d+"], // Basic strip pattern, refine if needed
+    },
+  },
   whatsapp: {
     id: "whatsapp",
     capabilities: {
@@ -229,17 +279,17 @@ const DOCKS: Record<ChatChannelId, ChannelDock> = {
       resolveAllowFrom: ({ cfg, accountId }) => {
         const channel = cfg.channels?.googlechat as
           | {
-              accounts?: Record<string, { dm?: { allowFrom?: Array<string | number> } }>;
-              dm?: { allowFrom?: Array<string | number> };
-            }
+            accounts?: Record<string, { dm?: { allowFrom?: Array<string | number> } }>;
+            dm?: { allowFrom?: Array<string | number> };
+          }
           | undefined;
         const normalized = normalizeAccountId(accountId);
         const account =
           channel?.accounts?.[normalized] ??
           channel?.accounts?.[
-            Object.keys(channel?.accounts ?? {}).find(
-              (key) => key.toLowerCase() === normalized.toLowerCase(),
-            ) ?? ""
+          Object.keys(channel?.accounts ?? {}).find(
+            (key) => key.toLowerCase() === normalized.toLowerCase(),
+          ) ?? ""
           ];
         return (account?.dm?.allowFrom ?? channel?.dm?.allowFrom ?? []).map((entry) =>
           String(entry),
@@ -387,9 +437,9 @@ function buildDockFromPlugin(plugin: ChannelPlugin): ChannelDock {
     elevated: plugin.elevated,
     config: plugin.config
       ? {
-          resolveAllowFrom: plugin.config.resolveAllowFrom,
-          formatAllowFrom: plugin.config.formatAllowFrom,
-        }
+        resolveAllowFrom: plugin.config.resolveAllowFrom,
+        formatAllowFrom: plugin.config.formatAllowFrom,
+      }
       : undefined,
     groups: plugin.groups,
     mentions: plugin.mentions,
