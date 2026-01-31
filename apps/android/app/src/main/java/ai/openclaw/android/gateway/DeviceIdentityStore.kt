@@ -6,10 +6,12 @@ import java.io.File
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
+import java.security.Security
 import java.security.Signature
 import java.security.spec.PKCS8EncodedKeySpec
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 
 @Serializable
 data class DeviceIdentity(
@@ -22,6 +24,10 @@ data class DeviceIdentity(
 class DeviceIdentityStore(context: Context) {
   private val json = Json { ignoreUnknownKeys = true }
   private val identityFile = File(context.filesDir, "openclaw/identity/device.json")
+
+  init {
+    ensureEd25519Provider()
+  }
 
   @Synchronized
   fun loadOrCreate(): DeviceIdentity {
@@ -146,5 +152,29 @@ class DeviceIdentityStore(context: Context) {
       byteArrayOf(
         0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
       )
+
+    /**
+     * Android ships a stripped-down BouncyCastle provider that lacks Ed25519
+     * on API 31-32. The platform Conscrypt provider added Ed25519 in API 33.
+     * Replace the system BC with the full bcprov-jdk18on so Ed25519 key
+     * generation, signing and verification work on all supported API levels.
+     */
+    private var providerReady = false
+
+    @Synchronized
+    private fun ensureEd25519Provider() {
+      if (providerReady) return
+      try {
+        // Quick probe: if the default provider chain already handles Ed25519
+        // (API 33+), skip the replacement to avoid disturbing other crypto.
+        KeyPairGenerator.getInstance("Ed25519")
+        providerReady = true
+      } catch (_: Throwable) {
+        // Platform doesn't support Ed25519 — swap in the full BouncyCastle.
+        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
+        Security.insertProviderAt(BouncyCastleProvider(), 1)
+        providerReady = true
+      }
+    }
   }
 }
