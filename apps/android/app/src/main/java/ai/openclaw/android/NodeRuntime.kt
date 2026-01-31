@@ -143,6 +143,7 @@ class NodeRuntime(context: Context) {
 
   private val _isForeground = MutableStateFlow(true)
   val isForeground: StateFlow<Boolean> = _isForeground.asStateFlow()
+  private val permissionEpoch = MutableStateFlow(0L)
 
   private var lastAutoA2uiUrl: String? = null
   private var operatorConnected = false
@@ -309,10 +310,18 @@ class NodeRuntime(context: Context) {
         isForeground,
         externalAudioCaptureActive,
         wakeWords,
-      ) { mode, foreground, externalAudio, words ->
-        Quad(mode, foreground, externalAudio, words)
+        permissionEpoch,
+      ) { values: Array<Any?> ->
+        @Suppress("UNCHECKED_CAST")
+        Quint(
+          values[0] as VoiceWakeMode,
+          values[1] as Boolean,
+          values[2] as Boolean,
+          values[3] as List<String>,
+          values[4] as Long,
+        )
       }.distinctUntilChanged()
-        .collect { (mode, foreground, externalAudio, words) ->
+        .collect { (mode, foreground, externalAudio, words, _) ->
           voiceWake.setTriggerWords(words)
 
           val shouldListen =
@@ -390,6 +399,11 @@ class NodeRuntime(context: Context) {
 
   fun setForeground(value: Boolean) {
     _isForeground.value = value
+  }
+
+  /** Bump permission epoch so voice-wake re-checks runtime permissions. */
+  fun recheckPermissions() {
+    permissionEpoch.value = System.nanoTime()
   }
 
   fun setDisplayName(value: String) {
