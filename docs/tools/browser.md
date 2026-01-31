@@ -50,6 +50,14 @@ Gateway.
 
 Set `browser.defaultProfile: "openclaw"` if you want managed mode by default.
 
+## rtrvr.ai profiles (extension + cloud)
+
+OpenClaw also supports rtrvr.ai as a browser provider:
+- `driver: "rtrvr"` uses the rtrvr.ai Chrome extension to control your logged-in browser.
+- `driver: "rtrvr-cloud"` uses rtrvr.ai’s cloud browsers for AI-powered automation.
+
+rtrvr.ai profiles do **not** support screenshots; use `snapshot` (accessibility tree) or AI actions (`act` with `kind: "ai"`). Full setup: [/tools/rtrvr-integration](/tools/rtrvr-integration)
+
 ## Configuration
 
 Browser settings live in `~/.openclaw/openclaw.json`.
@@ -206,6 +214,7 @@ OpenClaw supports multiple named profiles (routing configs). Profiles can be:
 - **openclaw-managed**: a dedicated Chromium-based browser instance with its own user data directory + CDP port
 - **remote**: an explicit CDP URL (Chromium-based browser running elsewhere)
 - **extension relay**: your existing Chrome tab(s) via the local relay + Chrome extension
+- **rtrvr.ai**: extension or cloud-based automation via `driver: "rtrvr"` / `driver: "rtrvr-cloud"`
 
 Defaults:
 
@@ -302,6 +311,7 @@ For local integrations only, the Gateway exposes a small loopback HTTP API:
 - Status/start/stop: `GET /`, `POST /start`, `POST /stop`
 - Tabs: `GET /tabs`, `POST /tabs/open`, `POST /tabs/focus`, `DELETE /tabs/:targetId`
 - Snapshot/screenshot: `GET /snapshot`, `POST /screenshot`
+- Scrape: `POST /scrape` (open + snapshot, returns tab + snapshot)
 - Actions: `POST /navigate`, `POST /act`
 - Hooks: `POST /hooks/file-chooser`, `POST /hooks/dialog`
 - Downloads: `POST /download`, `POST /wait/download`
@@ -354,6 +364,8 @@ Basics:
 - `openclaw browser tab select 2`
 - `openclaw browser tab close 2`
 - `openclaw browser open https://example.com`
+- `openclaw browser open https://example.com --snapshot`
+- `openclaw browser scrape https://example.com`
 - `openclaw browser focus abcd1234`
 - `openclaw browser close abcd1234`
 
@@ -435,6 +447,30 @@ Notes:
   - `--labels` adds a viewport-only screenshot with overlayed ref labels (prints `MEDIA:<path>`).
 - `click`/`type`/etc require a `ref` from `snapshot` (either numeric `12` or role ref `e12`).
   CSS selectors are intentionally not supported for actions.
+
+## Browser tool: scrape action
+
+The browser tool supports `action: "scrape"` which opens a URL and immediately returns a snapshot (accessibility tree). This is useful for rtrvr-cloud and quick page inspection without a separate `open` + `snapshot`.
+
+Example tool call:
+
+```json
+{
+  "action": "scrape",
+  "profile": "rtrvr-cloud",
+  "targetUrl": "https://example.com",
+  "snapshotFormat": "ai"
+}
+```
+
+Notes:
+- `snapshotFormat` can be `ai` or `aria`.
+- `mode: "efficient"` and `maxChars` apply to `ai` snapshots.
+- For rtrvr profiles, snapshots return accessibility trees (no screenshots).
+
+Timeouts:
+- The browser tool accepts `timeoutMs` for long-running actions.
+- rtrvr AI tasks default to ~12 minutes unless you override `timeoutMs` or the Gateway `--timeout`.
 
 ## Snapshots and refs
 

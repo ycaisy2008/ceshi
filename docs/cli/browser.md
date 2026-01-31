@@ -14,6 +14,7 @@ Related:
 
 - Browser tool + API: [Browser tool](/tools/browser)
 - Chrome extension relay: [Chrome extension](/tools/chrome-extension)
+- rtrvr.ai profiles: [rtrvr.ai integration](/tools/rtrvr-integration)
 
 ## Common flags
 
@@ -38,6 +39,7 @@ Profiles are named browser routing configs. In practice:
 
 - `openclaw`: launches/attaches to a dedicated OpenClaw-managed Chrome instance (isolated user data dir).
 - `chrome`: controls your existing Chrome tab(s) via the Chrome extension relay.
+- `rtrvr` / `rtrvr-cloud`: rtrvr.ai extension + cloud profiles (AI actions, no screenshots).
 
 ```bash
 openclaw browser profiles
@@ -56,6 +58,8 @@ openclaw browser --browser-profile work tabs
 ```bash
 openclaw browser tabs
 openclaw browser open https://docs.openclaw.ai
+openclaw browser open https://docs.openclaw.ai --snapshot
+openclaw browser scrape https://docs.openclaw.ai
 openclaw browser focus <targetId>
 openclaw browser close <targetId>
 ```
@@ -68,11 +72,25 @@ Snapshot:
 openclaw browser snapshot
 ```
 
+Open + snapshot in one step:
+
+```bash
+openclaw browser open https://example.com --snapshot
+```
+
+Scrape a URL (open + snapshot):
+
+```bash
+openclaw browser scrape https://example.com
+```
+
 Screenshot:
 
 ```bash
 openclaw browser screenshot
 ```
+
+Note: rtrvr.ai profiles do not support screenshots. Use `snapshot` instead.
 
 Navigate/click/type (ref-based UI automation):
 
