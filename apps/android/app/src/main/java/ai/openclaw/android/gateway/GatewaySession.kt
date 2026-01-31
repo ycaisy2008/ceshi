@@ -253,13 +253,18 @@ class GatewaySession(
 
     private inner class Listener : WebSocketListener() {
       override fun onOpen(webSocket: WebSocket, response: Response) {
-        scope.launch {
-          try {
-            val nonce = awaitConnectNonce()
-            sendConnect(nonce)
-          } catch (err: Throwable) {
-            connectDeferred.completeExceptionally(err)
-            closeQuietly()
+        Log.d(loggerTag, "WebSocket opened to $remoteAddress")
+        // Connect flow is triggered when connect.challenge arrives in onMessage.
+        // For loopback connections that skip the challenge, start a fallback timer.
+        if (isLoopbackHost(endpoint.host)) {
+          scope.launch {
+            try {
+              sendConnect(null)
+            } catch (err: Throwable) {
+              Log.w(loggerTag, "connect failed (loopback): ${err.message ?: err::class.java.simpleName}")
+              connectDeferred.completeExceptionally(err)
+              closeQuietly()
+            }
           }
         }
       }
@@ -442,8 +447,20 @@ class GatewaySession(
         frame["payload"]?.let { it.toString() } ?: frame["payloadJSON"].asStringOrNull()
       if (event == "connect.challenge") {
         val nonce = extractConnectNonce(payloadJson)
+        // Drive the connect flow directly from the challenge event.
+        // This avoids the race between onOpen and onMessage coroutine dispatch
+        // that caused "closed before connect" on some devices (see #1922).
         if (!connectNonceDeferred.isCompleted) {
           connectNonceDeferred.complete(nonce)
+          scope.launch {
+            try {
+              sendConnect(nonce)
+            } catch (err: Throwable) {
+              Log.w(loggerTag, "connect failed: ${err.message ?: err::class.java.simpleName}")
+              connectDeferred.completeExceptionally(err)
+              closeQuietly()
+            }
+          }
         }
         return
       }
@@ -452,15 +469,6 @@ class GatewaySession(
         return
       }
       onEvent(event, payloadJson)
-    }
-
-    private suspend fun awaitConnectNonce(): String? {
-      if (isLoopbackHost(endpoint.host)) return null
-      return try {
-        withTimeout(2_000) { connectNonceDeferred.await() }
-      } catch (_: Throwable) {
-        null
-      }
     }
 
     private fun extractConnectNonce(payloadJson: String?): String? {
